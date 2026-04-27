@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>HaSiEngine v2.2 (PS4 Optimized)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/110/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.110.0/examples/js/controls/TransformControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.110.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <style>
+        :root {
+            --bg-main: #1e1e1e;
+            --bg-panel: #252526;
+            --bg-tab: #2d2d2d;
+            --border: #111111;
+            --text: #cccccc;
+            --accent: #0f62fe; 
+            --input-bg: #1a1a1a;
+            --hover: #3e3e42;
+        }
+
+        /* УВЕЛИЧЕН ШРИФТ ДЛЯ ТЕЛЕВИЗОРА PS4 */
+        * { box-sizing: border-box; user-select: none; }
+        
+        body { 
+            margin: 0; background: var(--bg-main); color: var(--text); 
+            font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 16px; 
+            display: grid; 
+            grid-template-columns: 300px 1fr 350px; /* Расширены панели */
+            grid-template-rows: 40px 50px 2fr 1fr; /* Увеличены шапки */
+            height: 100vh; overflow: hidden; 
+        }
+        
+        #top-menu {
+            grid-column: 1 / 4; grid-row: 1 / 2; background: #111; 
+            display: flex; align-items: center; padding: 0 15px; gap: 20px;
+            border-bottom: 1px solid var(--border); font-size: 14px;
+        }
+        .menu-item { cursor: pointer; padding: 5px 10px; position: relative; }
+        .menu-item:hover { background: var(--hover); border-radius: 3px; }
+        
+        header { grid-column: 1 / 4; grid-row: 2 / 3; background: var(--bg-tab); display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--border); gap: 15px; position: relative; }
+        #hierarchy-panel { grid-column: 1 / 2; grid-row: 3 / 4; background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+        #scene-panel { grid-column: 2 / 3; grid-row: 3 / 4; position: relative; background: #222; overflow: hidden; display: flex; flex-direction: column; }
+        #inspector-panel { grid-column: 3 / 4; grid-row: 3 / 5; background: var(--bg-panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
+        #project-panel { grid-column: 1 / 3; grid-row: 4 / 5; background: var(--bg-panel); border-top: 1px solid var(--border); display: flex; flex-direction: column; }
+        
+        .tab-header { background: var(--bg-tab); padding: 8px 15px; font-weight: bold; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        .toolbar { padding: 8px; display: flex; gap: 8px; background: #333; border-bottom: 1px solid var(--border); position: relative; }
+        
+        button { background: #444; color: #eee; border: 1px solid #222; border-radius: 4px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
+        button:hover { background: var(--hover); }
+        .play-btn { background: #3a3a3a; font-weight: bold; padding: 8px 30px; font-size: 16px; }
+        .play-btn.active { background: #4a7a4a; color: white; }
+
+        .dropdown { position: relative; display: inline-block; }
+        .dropdown-content { display: none; position: absolute; background-color: var(--bg-panel); min-width: 200px; box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.5); z-index: 1000; border: 1px solid var(--border); top: 100%; left: 0; }
+        .dropdown-content div { padding: 12px 15px; cursor: pointer; display: flex; justify-content: space-between; }
+        .dropdown-content div:hover { background-color: var(--accent); }
+        .dropdown-content.show { display: block; }
+        
+        .sub-menu { display: none; position: absolute; left: 100%; top: 0; background: var(--bg-panel); min-width: 150px; border: 1px solid var(--border); }
+        .has-sub:hover .sub-menu { display: block; }
+
+        ul { list-style: none; padding: 0; margin: 0; overflow-y: auto; flex: 1; }
+        li { padding: 8px 10px 8px 15px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+        li:hover { background: var(--hover); }
+        li.selected { background: var(--accent); color: white; }
+
+        .inspector-content { padding: 15px; display: flex; flex-direction: column; gap: 15px; }
+        .component-box { background: #333; border: 1px solid var(--border); border-radius: 5px; padding: 10px; }
+        .component-header { font-weight: bold; margin-bottom: 10px; background: #2a2a2a; padding: 8px; border-radius: 3px;}
+        input[type="text"], input[type="number"] { width: 100%; background: var(--input-bg); color: white; border: 1px solid #111; padding: 6px; border-radius: 3px; font-size: 14px; }
+        textarea { width: 100%; height: 200px; background: var(--input-bg); color: #4ec9b0; border: 1px solid #111; font-family: monospace; font-size: 14px; resize: vertical; padding: 10px; }
+
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 2000; justify-content: center; align-items: center; }
+        .modal { background: var(--bg-panel); border: 1px solid var(--border); width: 500px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); }
+        .modal-header { padding: 15px; font-size: 18px; font-weight: bold; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; }
+        .modal-body { padding: 25px; color: #ccc; line-height: 1.6; font-size: 16px; }
+        
+        #overlay-ui { display: flex; gap: 10px; background: #222; padding: 10px; border-bottom: 1px solid #111; justify-content: center;}
+    </style>
+</head>
+<body>
+
+<div id="top-menu">
+    <div style="font-weight: bold; color: white; margin-right: 20px; font-size: 16px;">HaSiEngine</div>
+    <div class="menu-item">File</div>
+    <div class="menu-item">Edit</div>
+    <div class="menu-item" onclick="openModal('modal-settings')">Project</div>
+    <div class="menu-item" onclick="openModal('modal-help')">Help</div>
+</div>
+
+<header>
+    <button id="btn-play" class="play-btn" onclick="togglePlay()">▶ Play</button>
+</header>
+
+<div id="hierarchy-panel">
+    <div class="tab-header">Hierarchy</div>
+    <div class="toolbar">
+        <div class="dropdown">
+            <button onclick="toggleDropdown('create-menu')">＋ Create ▼</button>
+            <div id="create-menu" class="dropdown-content">
+                <div class="has-sub">3D Object <span>▶</span>
+                    <div class="sub-menu">
+                        <div onclick="spawnObject('Cube')">Cube</div>
+                        <div onclick="spawnObject('Sphere')">Sphere</div>
+                        <div onclick="spawnObject('Cylinder')">Cylinder</div>
+                        <div onclick="spawnObject('Platform')">Platform</div>
+                    </div>
+                </div>
+                <div class="has-sub">2D Object <span>▶</span>
+                    <div class="sub-menu">
+                        <div onclick="spawnObject('Sprite')">Sprite (Quad)</div>
+                    </div>
+                </div>
+                <div onclick="spawnObject('Light')">Light (Point)</div>
+                <div onclick="spawnObject('Camera')">Camera</div>
+            </div>
+        </div>
+        <button onclick="deleteSelected()" style="margin-left: auto; background: #8a2a2a;">Delete</button>
+    </div>
+    <ul id="hierarchy-list"></ul>
+</div>
+
+<div id="scene-panel">
+    <div id="overlay-ui">
+        <button onclick="control.setMode('translate')">⬌ Move (Obj)</button>
+        <button onclick="control.setMode('rotate')">↻ Rotate (Obj)</button>
+        <button onclick="control.setMode('scale')">⤡ Scale (Obj)</button>
+        <div style="width: 20px;"></div>
+        <button id="cam-rotate" style="background: #4a7a4a;" onclick="setCamMode('rotate')">Cam: Rotate</button>
+        <button id="cam-pan" onclick="setCamMode('pan')">Cam: Pan</button>
+    </div>
+    <div id="viewport" style="flex: 1; width: 100%;"></div>
+</div>
+
+<div id="inspector-panel">
+    <div class="tab-header">Inspector</div>
+    <div class="inspector-content" id="inspector-content">
+        <div style="text-align: center; color: #888; margin-top: 30px;">Select an object</div>
+    </div>
+</div>
+
+<div id="project-panel">
+    <div class="tab-header">Project</div>
+    <div class="toolbar">
+        <button>＋ Create Script</button>
+        <button>＋ Folder</button>
+    </div>
+    <div style="display: flex; flex: 1; overflow: hidden;">
+        <div style="width: 200px; border-right: 1px solid var(--border); padding: 10px;">
+            <ul><li class="selected">📁 Assets</li><li>&nbsp;&nbsp;📁 Scripts</li></ul>
+        </div>
+        <div style="flex: 1; padding: 15px; background: #2b2b2b;">
+            <div style="display:inline-block; text-align:center; margin:15px; cursor:pointer;">
+                <div style="font-size:40px;">📄</div><div style="margin-top: 5px;">Main.js</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="modal-settings" class="modal-overlay" onclick="closeModal(event, 'modal-settings')">
+    <div class="modal">
+        <div class="modal-header">Project Settings <button onclick="document.getElementById('modal-settings').style.display='none'" style="padding: 2px 8px;">✖</button></div>
+        <div class="modal-body">
+            <p><b>Engine Version:</b> HaSiEngine v2.2 (PS4 Edition)</p>
+            <p><b>Graphics API:</b> WebGL (MediumP, High-Performance)</p>
+            <p><b>Physics:</b> Basic Transform Math</p>
+        </div>
+    </div>
+</div>
+
+<div id="modal-help" class="modal-overlay" onclick="closeModal(event, 'modal-help')">
+    <div class="modal">
+        <div class="modal-header">Help & Controls (PS4) <button onclick="document.getElementById('modal-help').style.display='none'" style="padding: 2px 8px;">✖</button></div>
+        <div class="modal-body">
+            <h3>Управление с геймпада PS4:</h3>
+            <ul>
+                <li><b>Клик:</b> Кнопка X или нажатие на тачпад.</li>
+                <li><b>Вращение камеры:</b> Выбери "Cam: Rotate" и зажми X на сцене.</li>
+                <li><b>Движение камеры (Pan):</b> Выбери "Cam: Pan" и зажми X.</li>
+                <li><b>Масштаб (Zoom):</b> Опционально через скролл на тачпаде.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('contextmenu', event => event.preventDefault());
+
+    let isPlaying = false;
+    let engineObjects = [];
+    let selectedObject = null;
+    let objCounter = 0;
+
+    const viewport = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x282828);
+    
+    const editorCamera = new THREE.PerspectiveCamera(60, viewport.clientWidth / viewport.clientHeight, 0.1, 1000);
+    editorCamera.position.set(5, 5, 5);
+    
+    // ФИКС ДЛЯ PS4: precision mediump экономит память GPU браузера. powerPreference заставляет PS4 не урезать частоту.
+    const renderer = new THREE.WebGLRenderer({ 
+        antialias: false, 
+        precision: "mediump", 
+        powerPreference: "high-performance" 
+    });
+    // ФИКС ДЛЯ PS4: Правильное определение пикселей, чтобы TransformControls не промахивались при клике на ТВ.
+    renderer.setPixelRatio(window.devicePixelRatio || 1);
+    renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    viewport.appendChild(renderer.domElement);
+
+    const orbit = new THREE.OrbitControls(editorCamera, renderer.domElement);
+    orbit.enableDamping = true;
+    orbit.dampingFactor = 0.1;
+
+    // ФИКС УПРАВЛЕНИЯ ДЛЯ PS4: Переключатель режимов камеры (так как нет правой кнопки мыши для Pan)
+    function setCamMode(mode) {
+        if(mode === 'pan') {
+            orbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+            document.getElementById('cam-pan').style.background = '#4a7a4a';
+            document.getElementById('cam-rotate').style.background = '#444';
+        } else {
+            orbit.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+            document.getElementById('cam-rotate').style.background = '#4a7a4a';
+            document.getElementById('cam-pan').style.background = '#444';
+        }
+    }
+
+    scene.add(new THREE.AmbientLight(0x666666));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight.position.set(10, 20, 10);
+    scene.add(dirLight);
+    
+    const grid = new THREE.GridHelper(50, 50, 0x555555, 0x333333);
+    scene.add(grid);
+
+    const control = new THREE.TransformControls(editorCamera, renderer.domElement);
+    control.addEventListener('dragging-changed', (event) => {
+        orbit.enabled = !event.value;
+    });
+    scene.add(control);
+
+    function toggleDropdown(id) {
+        document.getElementById(id).classList.toggle("show");
+    }
+    
+    window.onclick = function(event) {
+        if (!event.target.matches('.toolbar button') && !event.target.closest('.dropdown-content')) {
+            const dropdowns = document.getElementsByClassName("dropdown-content");
+            for (let i = 0; i < dropdowns.length; i++) {
+                dropdowns[i].classList.remove('show');
+            }
+        }
+    }
+
+    function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+    function closeModal(e, id) { if(e.target.id === id) document.getElementById(id).style.display = 'none'; }
+
+    function spawnObject(type) {
+        document.getElementById('create-menu').classList.remove('show');
+        let mesh, icon;
+        objCounter++;
+        let name = type + " " + objCounter;
+
+        if (type === 'Cube') {
+            mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshPhongMaterial({color: 0xcccccc})); icon = "📦";
+        } else if (type === 'Sphere') {
+            mesh = new THREE.Mesh(new THREE.SphereGeometry(0.6, 32, 16), new THREE.MeshPhongMaterial({color: 0xcccccc})); icon = "⚪";
+        } else if (type === 'Cylinder') {
+            mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2, 16), new THREE.MeshPhongMaterial({color: 0xcccccc})); icon = "🛢️";
+        } else if (type === 'Platform') {
+            mesh = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshPhongMaterial({color: 0x555555, side: THREE.DoubleSide}));
+            mesh.rotation.x = -Math.PI / 2; icon = "🔲";
+        } else if (type === 'Sprite') {
+            mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({color: 0xffaaaa, side: THREE.DoubleSide})); icon = "🖼️";
+        } else if (type === 'Light') {
+            mesh = new THREE.PointLight(0xffaa00, 1, 10);
+            mesh.add(new THREE.Mesh(new THREE.SphereGeometry(0.3), new THREE.MeshBasicMaterial({color: 0xffaa00}))); icon = "💡";
+        } else if (type === 'Camera') {
+            mesh = new THREE.PerspectiveCamera(75, viewport.clientWidth / viewport.clientHeight, 0.1, 1000);
+            const helper = new THREE.CameraHelper(mesh); scene.add(helper);
+            mesh.userData.helper = helper; icon = "🎥";
+        }
+
+        mesh.name = name;
+        mesh.userData.icon = icon;
+        mesh.userData.isEngineObj = true;
+        mesh.userData.scriptCode = "// Обнови скрипт:\nfunction Update() {\n    // this.rotation.y += 0.05;\n}\n";
+        
+        if (selectedObject && type !== 'Platform') selectedObject.add(mesh);
+        else scene.add(mesh);
+
+        engineObjects.push(mesh);
+        updateHierarchy();
+        selectObject(mesh);
+    }
+
+    function deleteSelected() {
+        if (!selectedObject) return;
+        if (selectedObject.userData.helper) scene.remove(selectedObject.userData.helper);
+        if (selectedObject.parent) selectedObject.parent.remove(selectedObject);
+        else scene.remove(selectedObject);
+
+        control.detach();
+        engineObjects = engineObjects.filter(o => o !== selectedObject);
+        selectedObject = null;
+        updateHierarchy();
+        document.getElementById('inspector-content').innerHTML = `<div style="text-align: center; color: #888; margin-top: 30px;">Select an object</div>`;
+    }
+
+    function updateHierarchy() {
+        const list = document.getElementById('hierarchy-list');
+        list.innerHTML = "";
+        
+        function renderTree(object, depth) {
+            if (!object.userData.isEngineObj) return;
+            let li = document.createElement('li');
+            li.innerHTML = `<span style="padding-left:${depth*20}px">${object.userData.icon} ${object.name}</span>`;
+            if (object === selectedObject) li.classList.add('selected');
+            li.onclick = (e) => { e.stopPropagation(); selectObject(object); };
+            list.appendChild(li);
+            object.children.forEach(child => renderTree(child, depth + 1));
+        }
+        scene.children.forEach(child => renderTree(child, 0));
+    }
+
+    function selectObject(obj) {
+        selectedObject = obj;
+        if (obj.type !== "PerspectiveCamera" && obj.type !== "PointLight") control.attach(obj);
+        else control.detach();
+        updateHierarchy();
+
+        const ins = document.getElementById('inspector-content');
+        ins.innerHTML = `
+            <div class="component-box">
+                <div class="component-header">GameObject</div>
+                <input type="text" value="${obj.name}" onchange="selectedObject.name=this.value; updateHierarchy()">
+            </div>
+            
+            <div class="component-box">
+                <div class="component-header">Transform</div>
+                <div style="display: grid; grid-template-columns: 30px 1fr 1fr 1fr; gap: 8px; align-items: center; font-size: 13px;">
+                    Pos 
+                    <input type="number" step="0.1" value="${obj.position.x.toFixed(2)}" oninput="selectedObject.position.x=parseFloat(this.value)">
+                    <input type="number" step="0.1" value="${obj.position.y.toFixed(2)}" oninput="selectedObject.position.y=parseFloat(this.value)">
+                    <input type="number" step="0.1" value="${obj.position.z.toFixed(2)}" oninput="selectedObject.position.z=parseFloat(this.value)">
+                </div>
+            </div>
+
+            <div class="component-box">
+                <div class="component-header">Script (JavaScript)</div>
+                <textarea id="script-editor" oninput="saveScript()">${obj.userData.scriptCode}</textarea>
+            </div>
+        `;
+    }
+
+    function saveScript() {
+        if (selectedObject) selectedObject.userData.scriptCode = document.getElementById('script-editor').value;
+    }
+
+    function togglePlay() {
+        const btn = document.getElementById('btn-play');
+        isPlaying = !isPlaying;
+        
+        if (isPlaying) {
+            btn.textContent = "■ Stop"; btn.classList.add('active');
+            control.detach(); orbit.enabled = false;
+            
+            engineObjects.forEach(obj => {
+                try {
+                    obj.userData.updateFunc = new Function(obj.userData.scriptCode + "\nif(typeof Update === 'function') Update.call(this);");
+                } catch (e) { console.error("Error in " + obj.name + ":", e); }
+            });
+        } else {
+            btn.textContent = "▶ Play"; btn.classList.remove('active');
+            orbit.enabled = true;
+            if (selectedObject && selectedObject.type !== "PerspectiveCamera") control.attach(selectedObject);
+        }
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        orbit.update();
+
+        let activeCamera = editorCamera;
+
+        if (isPlaying) {
+            const gameCamera = engineObjects.find(o => o.type === "PerspectiveCamera");
+            if (gameCamera) activeCamera = gameCamera;
+            engineObjects.forEach(obj => {
+                if (obj.userData.updateFunc) obj.userData.updateFunc.call(obj);
+            });
+        }
+
+        renderer.render(scene, activeCamera);
+    }
+
+    window.addEventListener('resize', () => {
+        const width = viewport.clientWidth, height = viewport.clientHeight;
+        renderer.setSize(width, height);
+        editorCamera.aspect = width / height; editorCamera.updateProjectionMatrix();
+        engineObjects.forEach(o => {
+            if(o.type === "PerspectiveCamera") { o.aspect = width / height; o.updateProjectionMatrix(); }
+        });
+    });
+
+    animate();
+</script>
+</body>
+</html>
+
